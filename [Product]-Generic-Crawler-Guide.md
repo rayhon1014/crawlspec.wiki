@@ -5,42 +5,49 @@ It provides an generic way for crawling entities like deals, user profiles and a
 Check out the specs under this repo: https://github.com/rayhon1014/crawlspec
 	
 # How does the `crawl spec` file looks like?
-
-## Spec Definitions
-
-Column              | Desc             
---------------------|----------------------
-name					| Describe what this crawl is and will not be used by crawler.
-model					| The full class name of the entity which is going to be crawl. In above example, the model class is `Deal`
-urls					| the page url template list. See detail in **Urls Template Definitions** table.
-list_xpath or list_path			| Use list_path if you want to use jsoup css selector for field and list extraction. list_xpath is here for backward compatibility only.
-path_type			| Tell the crawler what parser path you are using. Values could be: json, xpath and css. Default is "css". It is an optional field. If you don't specify, crawler will try to detect your path and determine. But it is highly recommended you specify it.
-fields					| The field `xpath` and `regex` map. The map keys should be corresponding to fields in `model`. See details in **Field Map Definitions** table.
-Below is a `crawl spec` example.
-
-### This version uses XPath
+### Example: Crawl Spec (in XPath)
 ```
 {
-  "name":"crawl slickdeals",
-  "model": "com.fp.ecommerce.model.Deal",
+  "name":"crawl www.overstock.com deals",
+  "model": "com.ctx.crawler.model.Product",
   "urls":[
-    "http://slickdeals.net/?page=1"
+    "http://www.overstock.com/Electronics/Computers-Tablets/473/dept.html?TID=TN:ELEC:Comp !! category=Computers and Teblets",
+    "http://www.overstock.com/Electronics/Televisions/2171/cat.html?TID=TN:ELEC:TvVideo !! category=TV",
+    "http://www.overstock.com/Electronics/Home-Theater-Audio/5/dept.html?TID=TN:ELEC:HomeTheaterAudio !! category=Home Theater and Audio",
+    "http://www.overstock.com/Electronics/Cameras-Camcorders/6/dept.html?TID=TN:ELEC:CameraCamcord !! category=Cameras",
   ],
-  "list_xpath":"//div[contains(@class, 'fpGridBox') and contains(@class, 'grid') and contains(@class, 'frontpage')]",
+  "list_xpath":"//ul[contains(@id,'result-products')]//li[contains(@class,'product')]//div[contains(@class,'product-content')]",
   "fields":{
-    "siteName": "##slickdeals.net",
-    "title": "//a[contains(@class, 'itemTitle')]",
-    "category": "##Electronic",
-    "imageUrl": "//div[contains(@class, 'imageContainer')]//img/@src | //div[contains(@class, 'imageContainer')]//img/@data-original",
-    "dealPrice": "//div[contains(@class, 'itemPrice')] !! \\$([0-9\\.]+)",
-    "merchant": "//a[contains(@class, 'itemStore')]",
-    "salePitch": "//div[contains(@class, 'priceInfo')]",
-    "detailUrl": "//a[contains(@class, 'itemTitle')]/@href"
+    "siteName": "##www.overstock.com",
+    "title": "//span[contains(@class,'pro-name')]",
+    "category": "$$category",
+    "imageUrl": "//div[contains(@class,'img-middle')]//img/@src",
+    "reviewNum": "//span[contains(@class,'reviewcount')] !! ([0-9]+)",
+    "discountPrice": "//span[contains(@class,'you-save')]//strong !! ([0-9]*\\.?[0-9]+)",
+    "detailUrl": "//a[contains(@class,'pro-thumb')]/@href",
+    "regularPrice":"//span[contains(@class,'reference-price')]"
   }
-} 
+}
 ```
+  * **name**: name of your crawl job
+  * **model**: what entity you want the crawl fields populate to? If not specify, it will return as list of map in json format.
+  * **urls**: the list of URLs where the crawler should crawl?
+    * it can be URL template when you want to handle pagination. See detail in **[Urls Template Definitions](https://gitlab.com/rayhon/contextforce/wikis/crawler-design#urls-template-definitions)** table.
+    * it can be a page that contains a list of URLs. If so, we prefix it with **index:** and specify how to get the urls using xpath. For detail, check [URL Discovery](#url-discovery)
+    * it can be a sitemap that provides a list of URLs. If so, we prefix it with **sitemap:**. We handle nested sitemap. For detail, check [URL Discovery](#url-discovery)
+  * **list_xpath**: if the url provide is a list page, we need to know how to identify the items in the page (NOTE: use **list_path** if you want to use css selector)
+  * **path_type**: it tells the crawler what parser path you are using. Values could be: json, xpath and css. Default is "css". It is an optional field. If you don't specify, crawler will try to detect your path and determine. But it is highly recommended you specify it.
+  * **fields**: it defines field mapping and if you later want to map to the entity under **model**, you should put the field name as same the one in the entity.
+    * __field__ - is the field name of the model class.
+    * __value__ 
+      * contains field xpath/cssPath and regex delimited by `"!!"`
+      * ##value - constant
+      * $$key - reference url context value of the field named "key"
 
-### This version uses CSS selector instead of XPath
+
+### Example: Crawl Spec (in CSS Path)
+This example use CSS selector instead of xpath and you can see it is cleaner.
+
 ```
 {
   "name":"crawl slickdeals",
@@ -63,7 +70,8 @@ Below is a `crawl spec` example.
 ```
   * We use jsoup selector syntax here. You can look at this [link](https://jsoup.org/cookbook/extracting-data/selector-syntax) for the path syntax.
 
-### If result is json, we can use json path
+### Example: Crawl Spec (in JSON)
+If result is json, we can use json path
 ```
 {
   "name":"jinx.com deals",
@@ -124,15 +132,6 @@ __URL Context__
   * Both sitemap and index url supports the same url pagination syntax and url context as well.
   * cssSelector is optional. If you don't specify, default will use a[href]. It means extract href field from <a> element.
   * cssSelector is jsoup selector. It supports predicate so you can use it to filter out the urls you want to extract. However, cssSelector can only select element but not attribute value. I have extended it so you can use /@attr at the end of the selector to extract the field value. See the example above that i just want to extract url so i need to put /@href at the end and the "a[predict]" is the condition to select the right <a> element.
-
-
-
-## Field Map Definitions
- * __field__ - is the field name of the model class.
- * __value__ 
-  * contains field xpath/cssPath and regex delimited by `"!!"`
-  * ##value - constant
-  * $$key - reference url context value of the field named "key"
 
 
 ## Real `crawl spec` example to crawl groupon.com
@@ -197,4 +196,17 @@ DO POST with URL: http://localhost:8008/api/deals/crawl?save=true
 ...
 
 ```
+
+## Improvement for crawler
+  * Extract data behind log-in (protected data)
+  * Extract data from js load (We can use headless browser to crawl first):
+  * Clean data
+    * "Datoin" platform allows one to plug in any desired component in the crawling pipeline.
+  * Schedule for data fetching:
+    * Majority of the use cases of crawling is not a one-time activity. It may be scheduled or continuously crawled to get fresh data	
+  * Data export
+    * Format: csv, json, xml	
+    * How to get: download file, REST api, data store like mongodb, mysql, cloud storage(s3, google storage) with webhook?
+
+
 
